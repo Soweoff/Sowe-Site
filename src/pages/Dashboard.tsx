@@ -9,33 +9,33 @@ import listPlugin from "@fullcalendar/list";
 import rrulePlugin from "@fullcalendar/rrule";
 import ptBrLocale from "@fullcalendar/core/locales/pt-br";
 
-type CalendarKey = "tnk_store" | "personal";
-type ReminderAction = "notification" | "email" | "popup";
+import type { EventClickArg } from "@fullcalendar/core";
+import {
+  calendarError,
+  useZohoCalendar,
+  type CalendarKey,
+  type CalendarEvent,
+  type ReminderAction,
+} from "../services/useZohoCalendar";
 
-interface Event {
-  id?: string;
-  title: string;
-  start?: string;
-  end?: string;
-  rrule?: string;
-  duration?: string;
-  backgroundColor?: string;
-  borderColor?: string;
-  description?: string;
-  status?: string;
-  calendar?: CalendarKey;
-}
+type SelectedEvent = CalendarEvent & {
+  date: string;
+  time: string;
+  detailError?: string;
+  fetching?: boolean;
+};
 
 export default function Dashboard() {
   const { logout } = useAuth();
 
-  const [events, setEvents] = useState<Event[]>([]);
-  const [selectedCalendar, setSelectedCalendar] =
-    useState<CalendarKey>("tnk_store");
+  const [selectedCalendar, setSelectedCalendar] = useState<CalendarKey>("tnk_store");
 
+  const { events, datesSet, reload, error } = useZohoCalendar(selectedCalendar);
+  const [reminderChanged, setReminderChanged] = useState(false);
+  const [attendeeChanged, setAttendeeChanged] = useState(false);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState<any>(null);
+  const [selectedEvent, setSelectedEvent] = useState<SelectedEvent | null>(null);
   const [editEventId, setEditEventId] = useState<string | null>(null);
 
   const [title, setTitle] = useState("");
@@ -50,8 +50,7 @@ export default function Dashboard() {
   const [daysOfWeek, setDaysOfWeek] = useState<string[]>([]);
 
   const [reminderEnabled, setReminderEnabled] = useState(true);
-  const [reminderAction, setReminderAction] =
-    useState<ReminderAction>("notification");
+  const [reminderAction, setReminderAction] = useState<ReminderAction>("notification");
   const [reminderMinutes, setReminderMinutes] = useState(5);
   const [notifyPersonal, setNotifyPersonal] = useState(true);
   const [attendeeEmail, setAttendeeEmail] = useState("");
@@ -84,27 +83,6 @@ export default function Dashboard() {
     };
   }, []);
 
-  async function loadTasks() {
-    try {
-      const res = await api.get(`/zoho/events?calendar=${selectedCalendar}`);
-      setEvents(res.data);
-    } catch (error) {
-      console.error("Erro ao carregar os eventos:", error);
-    }
-  }
-
-  useEffect(() => {
-    void loadTasks();
-  }, [selectedCalendar]);
-
-  const toLocalDatetime = (dateObj: Date | null) => {
-    if (!dateObj) return "";
-
-    const tzoffset = dateObj.getTimezoneOffset() * 60000;
-
-    return new Date(dateObj.getTime() - tzoffset).toISOString().slice(0, 16);
-  };
-
   const resetNotificationFields = () => {
     setReminderEnabled(true);
     setReminderAction("notification");
@@ -113,36 +91,46 @@ export default function Dashboard() {
     setAttendeeEmail("");
   };
 
-  const handleEventClick = (clickInfo: any) => {
-    const event = clickInfo.event;
-    const startDate = new Date(event.start);
+  const handleEventClick = async ({ event }: EventClickArg) => {
+    const row = events.find((item) => item.id === event.id);
+    if (!event.start || !row) return;
+    const date = event.start.toLocaleDateString("pt-BR");
+    const time = event.allDay
+      ? "Dia todo"
+      : event.start.toLocaleTimeString("pt-BR", {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
 
-    const dateFormatted = startDate.toLocaleDateString("pt-BR");
-
-    const timeFormatted =
-      startDate.getHours() === 0 && startDate.getMinutes() === 0
-        ? "Dia todo"
-        : startDate.toLocaleTimeString("pt-BR", {
-            hour: "2-digit",
-            minute: "2-digit",
-          });
-
-    setSelectedEvent({
-      id: event.id,
-      title: event.title,
-      date: dateFormatted,
-      time: timeFormatted,
-      description: event.extendedProps.description,
-      status: event.extendedProps.status || "Agendado",
-      color: event.backgroundColor,
-      rawStart: toLocalDatetime(event.start),
-      rawEnd: toLocalDatetime(event.end || event.start),
-    });
-
+    const fetching =
+      !row.description || row.description === "Sem descrição adicional" || !row.etag;
+    const selection = { ...row, date, time, fetching };
+    setSelectedEvent(selection);
     setIsViewModalOpen(true);
+    if (!fetching) return;
+
+    try {
+      const { data } = await api.get<CalendarEvent>(
+        `/zoho/events/${encodeURIComponent(row.id)}`,
+        { params: { calendar: row.calendar } },
+      );
+      // Uma resposta atrasada nunca deve substituir uma seleção posterior.
+      setSelectedEvent((current) =>
+        current === selection ? { ...data, date, time } : current,
+      );
+    } catch (err) {
+      const detailError = calendarError(
+        err,
+        "Não foi possível consultar a descrição. Feche e abra o evento novamente.",
+      );
+      setSelectedEvent((current) =>
+        current === selection ? { ...selection, fetching: false, detailError } : current,
+      );
+    }
   };
 
   const openCreateModal = () => {
+    setSelectedEvent(null);
     setEditEventId(null);
     setTitle("");
     setStart("");
@@ -157,17 +145,29 @@ export default function Dashboard() {
   };
 
   const openEditModal = () => {
+    if (!selectedEvent || selectedEvent.fetching || selectedEvent.detailError) return;
     setIsViewModalOpen(false);
     setEditEventId(selectedEvent.id);
 
     setTitle(selectedEvent.title);
-    setStart(selectedEvent.rawStart);
-    setEnd(selectedEvent.rawEnd);
+    // Para uma série, conservar o início original ao editar uma ocorrência.
+    setStart(selectedEvent.start.slice(0, 16));
+    setEnd(selectedEvent.end.slice(0, 16));
     setDescription(selectedEvent.description || "");
     setStatus(selectedEvent.status || "Agendado");
 
     setIsRecurring(false);
-    resetNotificationFields();
+    setRepeatUntil("");
+    setDaysOfWeek([]);
+    const reminder = selectedEvent.reminders?.[0];
+    setReminderChanged(false);
+    setReminderEnabled(Boolean(reminder));
+    setReminderAction(reminder?.action ?? "notification");
+    setReminderMinutes(Math.abs(Number(reminder?.minutes ?? 5)));
+    const attendee = selectedEvent.attendees?.find((a) => a.role !== "organizer");
+    setAttendeeChanged(false);
+    setNotifyPersonal(Boolean(attendee));
+    setAttendeeEmail(attendee?.email ?? "");
     setIsFormModalOpen(true);
   };
 
@@ -184,40 +184,48 @@ export default function Dashboard() {
     try {
       const payload = {
         title,
-        start,
-        end,
-        description,
         status,
-        isRecurring,
-        repeatUntil,
-        daysOfWeek,
-        reminderEnabled,
-        reminderAction,
-        reminderMinutes,
-        notifyPersonal,
-        attendeeEmail: attendeeEmail.trim() || undefined,
+        ...(!editEventId ||
+        start !== selectedEvent?.start.slice(0, 16) ||
+        end !== selectedEvent?.end.slice(0, 16)
+          ? { start, end }
+          : {}),
+        ...(!editEventId ||
+        description !== selectedEvent?.description ||
+        status !== selectedEvent?.status
+          ? { description }
+          : {}),
+        ...(editEventId
+          ? { etag: selectedEvent?.etag }
+          : { isRecurring, repeatUntil, daysOfWeek }),
+        ...(!editEventId || reminderChanged
+          ? { reminderEnabled, reminderAction, reminderMinutes }
+          : {}),
+        ...(!editEventId || attendeeChanged
+          ? { notifyPersonal, attendeeEmail: attendeeEmail.trim() || undefined }
+          : {}),
       };
 
-      if (editEventId) {
-        await api.put(
-          `/zoho/events/${editEventId}?calendar=${selectedCalendar}`,
-          payload,
-        );
-      } else {
-        await api.post(`/zoho/events?calendar=${selectedCalendar}`, payload);
-      }
+      const result = editEventId
+        ? await api.put(`/zoho/events/${encodeURIComponent(editEventId)}`, payload, {
+            params: { calendar: selectedEvent?.calendar },
+          })
+        : await api.post("/zoho/events", payload, {
+            params: { calendar: selectedCalendar },
+          });
 
+      if (result.data?.warning) alert(result.data.warning);
       setIsFormModalOpen(false);
-      await loadTasks();
+      reload();
     } catch (error) {
-      alert("Erro ao salvar o evento.");
-      console.error(error);
+      alert(calendarError(error, "Erro ao salvar o evento."));
     } finally {
       setLoading(false);
     }
   };
 
   const handleDeleteEvent = async () => {
+    if (!selectedEvent) return;
     if (
       !window.confirm(
         "Tem certeza que deseja deletar este agendamento? Esta ação não pode ser desfeita.",
@@ -227,15 +235,14 @@ export default function Dashboard() {
     }
 
     try {
-      await api.delete(
-        `/zoho/events/${selectedEvent.id}?calendar=${selectedCalendar}`,
-      );
+      await api.delete(`/zoho/events/${encodeURIComponent(selectedEvent.id)}`, {
+        params: { calendar: selectedEvent.calendar, etag: selectedEvent.etag },
+      });
 
       setIsViewModalOpen(false);
-      await loadTasks();
+      reload();
     } catch (error) {
-      alert("Erro ao deletar o evento.");
-      console.error(error);
+      alert(calendarError(error, "Erro ao deletar o evento."));
     }
   };
 
@@ -279,9 +286,7 @@ export default function Dashboard() {
 
             <select
               value={selectedCalendar}
-              onChange={(e) =>
-                setSelectedCalendar(e.target.value as CalendarKey)
-              }
+              onChange={(e) => setSelectedCalendar(e.target.value as CalendarKey)}
               className="calendar-select"
             >
               <option value="tnk_store">TNK STORE</option>
@@ -312,6 +317,11 @@ export default function Dashboard() {
           </span>
         </div>
 
+        {error && (
+          <p role="alert">
+            {error} <button onClick={reload}>Tentar novamente</button>
+          </p>
+        )}
         <div className="calendar-scroll-area">
           <FullCalendar
             key={isMobile ? "mobile-list-calendar" : "desktop-month-calendar"}
@@ -342,6 +352,7 @@ export default function Dashboard() {
               week: "Semana",
               list: "Lista",
             }}
+            datesSet={datesSet}
             events={events}
             eventClick={handleEventClick}
           />
@@ -353,10 +364,7 @@ export default function Dashboard() {
       <Users />
 
       {isFormModalOpen && (
-        <div
-          style={modalOverlayStyle}
-          onClick={() => setIsFormModalOpen(false)}
-        >
+        <div style={modalOverlayStyle} onClick={() => setIsFormModalOpen(false)}>
           <div style={modalContentStyle} onClick={(e) => e.stopPropagation()}>
             <div
               style={{
@@ -377,11 +385,15 @@ export default function Dashboard() {
               }}
             >
               <form onSubmit={handleSaveEvent}>
+                {editEventId && selectedEvent?.rrule && (
+                  <p>Esta alteração se aplica à série inteira.</p>
+                )}
                 <div style={{ marginBottom: "10px" }}>
                   <label>Título:</label>
                   <input
                     type="text"
                     required
+                    maxLength={200}
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     style={inputStyle}
@@ -398,40 +410,48 @@ export default function Dashboard() {
                     <option value="Não iniciado">Não iniciado</option>
                     <option value="Em andamento">Em andamento</option>
                     <option value="Feito">Feito</option>
+                    {status === "Pendente" && <option value="Pendente">Pendente</option>}
                     <option value="Agendado">Agendado</option>
                   </select>
                 </div>
 
-                <div className="event-form-grid">
-                  <div>
-                    <label>Início:</label>
-                    <input
-                      type="datetime-local"
-                      required
-                      value={start}
-                      onChange={(e) => setStart(e.target.value)}
-                      style={inputStyle}
-                    />
-                  </div>
+                {editEventId && selectedEvent?.start.length === 10 ? (
+                  <p>Dia inteiro em {selectedEvent.date}</p>
+                ) : (
+                  <div className="event-form-grid">
+                    <div>
+                      <label>Início:</label>
+                      <input
+                        type="datetime-local"
+                        required
+                        value={start}
+                        onChange={(e) => setStart(e.target.value)}
+                        style={inputStyle}
+                      />
+                    </div>
 
-                  <div>
-                    <label>Fim:</label>
-                    <input
-                      type="datetime-local"
-                      required
-                      value={end}
-                      onChange={(e) => setEnd(e.target.value)}
-                      style={inputStyle}
-                    />
+                    <div>
+                      <label>Fim:</label>
+                      <input
+                        type="datetime-local"
+                        required
+                        value={end}
+                        onChange={(e) => setEnd(e.target.value)}
+                        style={inputStyle}
+                      />
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <div className="event-form-card">
                   <label className="event-checkbox-row">
                     <input
                       type="checkbox"
                       checked={reminderEnabled}
-                      onChange={(e) => setReminderEnabled(e.target.checked)}
+                      onChange={(e) => {
+                        setReminderChanged(true);
+                        setReminderEnabled(e.target.checked);
+                      }}
                     />
                     Ativar lembrete no Zoho Calendar
                   </label>
@@ -442,9 +462,10 @@ export default function Dashboard() {
                         <label>Tipo de notificação:</label>
                         <select
                           value={reminderAction}
-                          onChange={(e) =>
-                            setReminderAction(e.target.value as ReminderAction)
-                          }
+                          onChange={(e) => {
+                            setReminderChanged(true);
+                            setReminderAction(e.target.value as ReminderAction);
+                          }}
                           style={inputStyle}
                         >
                           <option value="notification">Notificação</option>
@@ -457,9 +478,10 @@ export default function Dashboard() {
                         <label>Quando avisar:</label>
                         <select
                           value={reminderMinutes}
-                          onChange={(e) =>
-                            setReminderMinutes(Number(e.target.value))
-                          }
+                          onChange={(e) => {
+                            setReminderChanged(true);
+                            setReminderMinutes(Number(e.target.value));
+                          }}
                           style={inputStyle}
                         >
                           <option value={5}>5 minutos antes</option>
@@ -476,7 +498,10 @@ export default function Dashboard() {
                     <input
                       type="checkbox"
                       checked={notifyPersonal}
-                      onChange={(e) => setNotifyPersonal(e.target.checked)}
+                      onChange={(e) => {
+                        setAttendeeChanged(true);
+                        setNotifyPersonal(e.target.checked);
+                      }}
                     />
                     Notificar minha conta pessoal como participante
                   </label>
@@ -488,7 +513,10 @@ export default function Dashboard() {
                         type="email"
                         placeholder="Opcional. Se vazio, usa o e-mail do Render."
                         value={attendeeEmail}
-                        onChange={(e) => setAttendeeEmail(e.target.value)}
+                        onChange={(e) => {
+                          setAttendeeChanged(true);
+                          setAttendeeEmail(e.target.value);
+                        }}
                         style={inputStyle}
                       />
                     </div>
@@ -554,9 +582,11 @@ export default function Dashboard() {
                 )}
 
                 <div style={{ marginBottom: "20px" }}>
-                  <label>Descrição:</label>
+                  <label htmlFor="event-notes">Descrição:</label>
                   <textarea
-                    rows={3}
+                    id="event-notes"
+                    rows={4}
+                    maxLength={10000 - status.length - 12}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     style={inputStyle}
@@ -597,15 +627,12 @@ export default function Dashboard() {
       )}
 
       {isViewModalOpen && selectedEvent && (
-        <div
-          style={modalOverlayStyle}
-          onClick={() => setIsViewModalOpen(false)}
-        >
+        <div style={modalOverlayStyle} onClick={() => setIsViewModalOpen(false)}>
           <div style={modalContentStyle} onClick={(e) => e.stopPropagation()}>
             <div
               style={{
                 ...modalHeaderStyle,
-                backgroundColor: selectedEvent.color,
+                backgroundColor: selectedEvent.backgroundColor,
               }}
             >
               <h2 style={{ margin: 0, fontSize: "1.5rem", color: "#fff" }}>
@@ -618,7 +645,7 @@ export default function Dashboard() {
                 style={{
                   display: "inline-block",
                   padding: "4px 10px",
-                  backgroundColor: selectedEvent.color,
+                  backgroundColor: selectedEvent.backgroundColor,
                   color: "#fff",
                   borderRadius: "12px",
                   fontSize: "0.8rem",
@@ -650,7 +677,13 @@ export default function Dashboard() {
                   <strong>📝 Descrição:</strong>
                   <br />
                   <br />
-                  {selectedEvent.description}
+                  <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                    {selectedEvent.fetching
+                      ? "Consultando o Zoho…"
+                      : selectedEvent.detailError ||
+                        selectedEvent.description ||
+                        "Sem descrição adicional"}
+                  </span>
                 </p>
               </div>
 
@@ -662,6 +695,12 @@ export default function Dashboard() {
                     margin: 0,
                     flex: 1,
                   }}
+                  disabled={
+                    selectedEvent.fetching ||
+                    Boolean(selectedEvent.detailError) ||
+                    !selectedEvent.start ||
+                    !selectedEvent.end
+                  }
                   onClick={openEditModal}
                 >
                   ✏️ Editar
@@ -674,16 +713,14 @@ export default function Dashboard() {
                     margin: 0,
                     flex: 1,
                   }}
+                  disabled={selectedEvent.fetching || Boolean(selectedEvent.detailError)}
                   onClick={handleDeleteEvent}
                 >
                   🗑️ Deletar
                 </button>
               </div>
 
-              <button
-                style={closeButtonStyle}
-                onClick={() => setIsViewModalOpen(false)}
-              >
+              <button style={closeButtonStyle} onClick={() => setIsViewModalOpen(false)}>
                 Fechar
               </button>
             </div>
@@ -713,8 +750,10 @@ const modalContentStyle: CSSProperties = {
   backgroundColor: "#1e1e24",
   width: "95%",
   maxWidth: "620px",
+  maxHeight: "90dvh",
+  overflowY: "auto",
   borderRadius: "12px",
-  overflow: "hidden",
+  overflowX: "hidden",
   boxShadow: "0 10px 25px rgba(0,0,0,0.5)",
   border: "1px solid #333",
   color: "#fff",

@@ -48,6 +48,7 @@ export default function Booking() {
 
   const [sending, setSending] = useState(false);
   const [formError, setFormError] = useState("");
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [sent, setSent] = useState("");
 
   async function loadSlots() {
@@ -76,13 +77,14 @@ export default function Booking() {
     try {
       setSending(true);
       setFormError("");
-      await api.post("/booking", {
+      const result = await api.post("/booking", {
         name,
         contact,
         subject: subject || undefined,
         start: `${date}T${time}`,
         website,
       });
+      setUnconfirmed(Boolean(result.data?.warning));
       setSent(formatLong(`${date}T${time}`));
     } catch (err) {
       setFormError(errorMessage(err));
@@ -104,10 +106,17 @@ export default function Booking() {
             <p>
               Você pediu uma conversa para <strong>{sent}</strong>.
             </p>
-            <p>
-              Vou analisar e confirmar pelo contato que você informou. O horário
-              só fica garantido depois da minha confirmação.
-            </p>
+            {unconfirmed ? (
+              <p role="alert">
+                Seu pedido foi recebido, mas não consegui confirmar os dados de contato na agenda.
+                Fale com a Sowe Studio para confirmar o horário. Não precisa reenviar o pedido.
+              </p>
+            ) : (
+              <p>
+                Vou analisar e confirmar pelo contato que você informou. O horário
+                só fica garantido depois da minha confirmação.
+              </p>
+            )}
           </div>
         </div>
       </section>

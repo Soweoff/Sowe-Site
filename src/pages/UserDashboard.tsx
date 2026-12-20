@@ -1,59 +1,36 @@
-import { useEffect, useState } from "react";
-import { api } from "../services/api";
+import { useState } from "react";
+import type { EventClickArg } from "@fullcalendar/core";
+import { useZohoCalendar, type CalendarKey } from "../services/useZohoCalendar";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import rrulePlugin from "@fullcalendar/rrule";
 
-type CalendarKey = "tnk_store" | "personal";
-
-interface Event {
-  id?: string;
-  title: string;
-  start?: string;
-  end?: string;
-  rrule?: string;
-  duration?: string;
-  backgroundColor?: string;
-  borderColor?: string;
-  description?: string;
-  status?: string;
-  calendar?: CalendarKey;
-}
-
 export default function UserDashboard() {
-  const [events, setEvents] = useState<Event[]>([]);
-  const [selectedCalendar, setSelectedCalendar] =
-    useState<CalendarKey>("tnk_store");
+  const [selectedCalendar, setSelectedCalendar] = useState<CalendarKey>("tnk_store");
 
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState<any>(null);
+  const { events, datesSet, reload, error } = useZohoCalendar(selectedCalendar);
+  const [selectedEvent, setSelectedEvent] = useState<{
+    title: string;
+    date: string;
+    time: string;
+    description?: string;
+    status: string;
+    color: string;
+  } | null>(null);
 
-  useEffect(() => {
-    async function loadTasks() {
-      try {
-        const res = await api.get(`/zoho/events?calendar=${selectedCalendar}`);
-        setEvents(res.data);
-      } catch (error) {
-        console.error("Erro ao carregar os eventos:", error);
-      }
-    }
-
-    loadTasks();
-  }, [selectedCalendar]);
-
-  const handleEventClick = (clickInfo: any) => {
-    const event = clickInfo.event;
-    const startDate = new Date(event.start);
+  const handleEventClick = ({ event }: EventClickArg) => {
+    const startDate = event.start;
+    if (!startDate) return;
 
     const dateFormatted = startDate.toLocaleDateString("pt-BR");
 
-    const timeFormatted =
-      startDate.getHours() === 0 && startDate.getMinutes() === 0
-        ? "Dia todo"
-        : startDate.toLocaleTimeString("pt-BR", {
-            hour: "2-digit",
-            minute: "2-digit",
-          });
+    const timeFormatted = event.allDay
+      ? "Dia todo"
+      : startDate.toLocaleTimeString("pt-BR", {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
 
     setSelectedEvent({
       title: event.title,
@@ -72,9 +49,7 @@ export default function UserDashboard() {
       <h1 className="dashboard-title">Planejamento de Entregas</h1>
 
       <div style={{ marginBottom: "20px" }}>
-        <label style={{ color: "#ccc", marginRight: "10px" }}>
-          Calendário:
-        </label>
+        <label style={{ color: "#ccc", marginRight: "10px" }}>Calendário:</label>
 
         <select
           value={selectedCalendar}
@@ -153,6 +128,11 @@ export default function UserDashboard() {
           </span>
         </div>
 
+        {error && (
+          <p role="alert">
+            {error} <button onClick={reload}>Tentar novamente</button>
+          </p>
+        )}
         <FullCalendar
           plugins={[dayGridPlugin, rrulePlugin]}
           initialView="dayGridMonth"
@@ -163,6 +143,7 @@ export default function UserDashboard() {
             center: "title",
             right: "dayGridMonth",
           }}
+          datesSet={datesSet}
           events={events}
           eventClick={handleEventClick}
         />
@@ -219,14 +200,14 @@ export default function UserDashboard() {
                   <strong>📝 Descrição:</strong>
                   <br />
                   <br />
-                  {selectedEvent.description}
+                  <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                    {selectedEvent.description ?? "Descrição restrita ao administrador."}
+                    {selectedEvent.description === "" && "Sem descrição adicional"}
+                  </span>
                 </p>
               </div>
 
-              <button
-                style={closeButtonStyle}
-                onClick={() => setIsModalOpen(false)}
-              >
+              <button style={closeButtonStyle} onClick={() => setIsModalOpen(false)}>
                 Fechar
               </button>
             </div>
@@ -256,7 +237,8 @@ const modalContentStyle: React.CSSProperties = {
   width: "90%",
   maxWidth: "400px",
   borderRadius: "12px",
-  overflow: "hidden",
+  overflow: "auto",
+  maxHeight: "90dvh",
   boxShadow: "0 10px 25px rgba(0,0,0,0.5)",
   border: "1px solid #333",
   color: "#fff",

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../services/api";
-import { getApiErrorMessage } from "../services/errors";
+import { calendarError } from "../services/useZohoCalendar";
 import { formatLong, whatsappLink } from "../services/bookingFormat";
 import "../styles/style.css";
 
@@ -30,7 +30,7 @@ export default function Bookings() {
       const res = await api.get<Pending[]>("/booking/admin/pending");
       setItems(res.data);
     } catch (err) {
-      setError(getApiErrorMessage(err, "Não foi possível carregar os pedidos."));
+      setError(calendarError(err, "Não foi possível carregar os pedidos."));
     } finally {
       setLoading(false);
     }
@@ -43,10 +43,12 @@ export default function Bookings() {
   async function approve(item: Pending) {
     try {
       setBusyId(item.id);
-      await api.post(`/booking/admin/${item.id}/approve`);
+      setError("");
+      setNotice(null);
+      const result = await api.post(`/booking/admin/${encodeURIComponent(item.id)}/approve`);
       const when = formatLong(item.start);
       setNotice({
-        text: `Reunião com ${item.name} confirmada para ${when}.`,
+        text: result.data?.warning || `Reunião com ${item.name} confirmada para ${when}.`,
         href: whatsappLink(
           item.contact,
           `Olá, ${item.name}! Sua conversa com o Sowe Studio está confirmada para ${when}. Até lá!`,
@@ -54,7 +56,7 @@ export default function Bookings() {
       });
       await load();
     } catch (err) {
-      setError(getApiErrorMessage(err, "Não foi possível aprovar."));
+      setError(calendarError(err, "Não foi possível aprovar."));
     } finally {
       setBusyId("");
     }
@@ -66,7 +68,9 @@ export default function Bookings() {
     }
     try {
       setBusyId(item.id);
-      await api.delete(`/booking/admin/${item.id}`);
+      setError("");
+      setNotice(null);
+      await api.delete(`/booking/admin/${encodeURIComponent(item.id)}`);
       const when = formatLong(item.start);
       setNotice({
         text: `Pedido de ${item.name} recusado. O horário voltou a ficar livre.`,
@@ -77,7 +81,7 @@ export default function Bookings() {
       });
       await load();
     } catch (err) {
-      setError(getApiErrorMessage(err, "Não foi possível recusar."));
+      setError(calendarError(err, "Não foi possível recusar."));
     } finally {
       setBusyId("");
     }
@@ -106,7 +110,7 @@ export default function Bookings() {
         </p>
       )}
 
-      {error && <p className="metrics-note metrics-error">{error}</p>}
+      {error && <p role="alert" className="metrics-note metrics-error">{error} <button onClick={load}>Atualizar pedidos</button></p>}
       {loading && <p className="metrics-note">Carregando…</p>}
 
       {!loading && items.length === 0 && !error && (
@@ -121,18 +125,23 @@ export default function Bookings() {
             <dl className="metrics-stats">
               <div>
                 <dt>Contato</dt>
-                <dd>{item.contact}</dd>
+                <dd>{item.contact || "Contato indisponível no Zoho"}</dd>
               </div>
               <div>
                 <dt>Assunto</dt>
-                <dd>{item.subject}</dd>
+                <dd>{item.subject || "—"}</dd>
               </div>
             </dl>
+            {!item.contact && (
+              <p role="alert">
+                Confira a descrição no Zoho antes de aprovar. <button onClick={load}>Atualizar pedidos</button>
+              </p>
+            )}
             <div className="portfolio-buttons">
               <button
                 type="button"
                 className="btn-primary"
-                disabled={busyId === item.id}
+                disabled={loading || Boolean(busyId) || !item.contact}
                 onClick={() => approve(item)}
               >
                 Aprovar
@@ -140,7 +149,7 @@ export default function Bookings() {
               <button
                 type="button"
                 className="btn-secondary"
-                disabled={busyId === item.id}
+                disabled={loading || Boolean(busyId)}
                 onClick={() => reject(item)}
               >
                 Recusar

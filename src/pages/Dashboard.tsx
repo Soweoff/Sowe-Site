@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
@@ -41,8 +42,12 @@ export default function Dashboard() {
   const [title, setTitle] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
-  const [description, setDescription] = useState("");
-  const [status, setStatus] = useState("Não iniciado");
+  // Se o detalhe chegar durante a edição, preserve os campos já alterados.
+  const [descriptionDraft, setDescription] = useState<string>();
+  const [statusDraft, setStatus] = useState<string>();
+  const description = descriptionDraft ?? selectedEvent?.description ?? "";
+  const status = statusDraft ?? selectedEvent?.status ?? "Agendado";
+  const notesUnavailable = Boolean(selectedEvent?.fetching || selectedEvent?.detailError);
   const [loading, setLoading] = useState(false);
 
   const [isRecurring, setIsRecurring] = useState(false);
@@ -91,7 +96,38 @@ export default function Dashboard() {
     setAttendeeEmail("");
   };
 
-  const handleEventClick = async ({ event }: EventClickArg) => {
+  const loadDescription = async (row: SelectedEvent) => {
+    const selection = { ...row, fetching: true, detailError: undefined };
+    setSelectedEvent(selection);
+    try {
+      const { data } = await api.get<CalendarEvent>(
+        `/zoho/events/${encodeURIComponent(row.id)}`,
+        { params: { calendar: row.calendar }, timeout: 12000 },
+      );
+      if (data.id !== row.id || data.calendar !== row.calendar) {
+        throw new Error("Evento diferente do solicitado.");
+      }
+      // Não substituir os dados da lista ou o rascunho por uma resposta tardia.
+      setSelectedEvent((current) =>
+        current === selection
+          ? {
+              ...selection,
+              fetching: false,
+              description: data.description ?? "",
+              status: data.status || row.status,
+              etag: row.etag ?? data.etag,
+            }
+          : current,
+      );
+    } catch (err) {
+      const detailError = calendarError(err, "Não foi possível consultar a descrição.");
+      setSelectedEvent((current) =>
+        current === selection ? { ...selection, fetching: false, detailError } : current,
+      );
+    }
+  };
+
+  const handleEventClick = ({ event }: EventClickArg) => {
     const row = events.find((item) => item.id === event.id);
     if (!event.start || !row) return;
     const date = event.start.toLocaleDateString("pt-BR");
@@ -101,32 +137,13 @@ export default function Dashboard() {
           hour: "2-digit",
           minute: "2-digit",
         });
-
-    const fetching =
-      !row.description || row.description === "Sem descrição adicional" || !row.etag;
-    const selection = { ...row, date, time, fetching };
-    setSelectedEvent(selection);
+    const known =
+      row.descriptionLoaded ??
+      (Boolean(row.description) && row.description !== "Sem descrição adicional");
+    const selection = { ...row, date, time };
+    if (known) setSelectedEvent(selection);
+    else void loadDescription({ ...selection, description: undefined });
     setIsViewModalOpen(true);
-    if (!fetching) return;
-
-    try {
-      const { data } = await api.get<CalendarEvent>(
-        `/zoho/events/${encodeURIComponent(row.id)}`,
-        { params: { calendar: row.calendar } },
-      );
-      // Uma resposta atrasada nunca deve substituir uma seleção posterior.
-      setSelectedEvent((current) =>
-        current === selection ? { ...data, date, time } : current,
-      );
-    } catch (err) {
-      const detailError = calendarError(
-        err,
-        "Não foi possível consultar a descrição. Feche e abra o evento novamente.",
-      );
-      setSelectedEvent((current) =>
-        current === selection ? { ...selection, fetching: false, detailError } : current,
-      );
-    }
   };
 
   const openCreateModal = () => {
@@ -145,16 +162,16 @@ export default function Dashboard() {
   };
 
   const openEditModal = () => {
-    if (!selectedEvent || selectedEvent.fetching || selectedEvent.detailError) return;
+    if (!selectedEvent || loading) return;
     setIsViewModalOpen(false);
     setEditEventId(selectedEvent.id);
 
     setTitle(selectedEvent.title);
     // Para uma série, conservar o início original ao editar uma ocorrência.
-    setStart(selectedEvent.start.slice(0, 16));
-    setEnd(selectedEvent.end.slice(0, 16));
-    setDescription(selectedEvent.description || "");
-    setStatus(selectedEvent.status || "Agendado");
+    setStart(selectedEvent.start?.slice(0, 16) ?? "");
+    setEnd(selectedEvent.end?.slice(0, 16) ?? "");
+    setDescription(undefined);
+    setStatus(undefined);
 
     setIsRecurring(false);
     setRepeatUntil("");
@@ -171,6 +188,11 @@ export default function Dashboard() {
     setIsFormModalOpen(true);
   };
 
+  const datesChanged =
+    !editEventId ||
+    start !== (selectedEvent?.start?.slice(0, 16) ?? "") ||
+    end !== (selectedEvent?.end?.slice(0, 16) ?? "");
+
   const handleSaveEvent = async (e: FormEvent) => {
     e.preventDefault();
 
@@ -182,19 +204,17 @@ export default function Dashboard() {
     setLoading(true);
 
     try {
+      // O Zoho armazena status e descrição juntos. Omitir os dois se não
+      // foram editados, inclusive quando a consulta falhou ou ainda está em curso.
+      const notesChanged =
+        !editEventId ||
+        (!notesUnavailable &&
+          (description !== (selectedEvent?.description ?? "") ||
+            status !== selectedEvent?.status));
       const payload = {
-        title,
-        status,
-        ...(!editEventId ||
-        start !== selectedEvent?.start.slice(0, 16) ||
-        end !== selectedEvent?.end.slice(0, 16)
-          ? { start, end }
-          : {}),
-        ...(!editEventId ||
-        description !== selectedEvent?.description ||
-        status !== selectedEvent?.status
-          ? { description }
-          : {}),
+        ...(!editEventId || title !== selectedEvent?.title ? { title } : {}),
+        ...(datesChanged ? { start, end } : {}),
+        ...(notesChanged ? { description, status } : {}),
         ...(editEventId
           ? { etag: selectedEvent?.etag }
           : { isRecurring, repeatUntil, daysOfWeek }),
@@ -208,7 +228,10 @@ export default function Dashboard() {
 
       const result = editEventId
         ? await api.put(`/zoho/events/${encodeURIComponent(editEventId)}`, payload, {
-            params: { calendar: selectedEvent?.calendar },
+            params: {
+              calendar: selectedEvent?.calendar,
+              onDate: selectedEvent?.start?.slice(0, 10),
+            },
           })
         : await api.post("/zoho/events", payload, {
             params: { calendar: selectedCalendar },
@@ -225,26 +248,50 @@ export default function Dashboard() {
   };
 
   const handleDeleteEvent = async () => {
-    if (!selectedEvent) return;
+    if (!selectedEvent || loading) return;
     if (
       !window.confirm(
-        "Tem certeza que deseja deletar este agendamento? Esta ação não pode ser desfeita.",
+        selectedEvent.rrule
+          ? "Deletar toda a série de agendamentos? Esta ação não pode ser desfeita."
+          : "Tem certeza que deseja deletar este agendamento? Esta ação não pode ser desfeita.",
       )
     ) {
       return;
     }
 
+    setLoading(true);
     try {
       await api.delete(`/zoho/events/${encodeURIComponent(selectedEvent.id)}`, {
-        params: { calendar: selectedEvent.calendar, etag: selectedEvent.etag },
+        params: {
+          calendar: selectedEvent.calendar,
+          etag: selectedEvent.etag,
+          onDate: selectedEvent.start?.slice(0, 10),
+        },
       });
 
       setIsViewModalOpen(false);
       reload();
     } catch (error) {
       alert(calendarError(error, "Erro ao deletar o evento."));
+    } finally {
+      setLoading(false);
     }
   };
+
+  const notesNotice = selectedEvent?.fetching ? (
+    <span role="status">Consultando o Zoho…</span>
+  ) : selectedEvent?.detailError ? (
+    <div role="alert">
+      <span>Descrição indisponível. {selectedEvent.detailError}</span>
+      <button
+        type="button"
+        style={closeButtonStyle}
+        onClick={() => void loadDescription(selectedEvent)}
+      >
+        Tentar novamente
+      </button>
+    </div>
+  ) : null;
 
   return (
     <div className="dashboard-container calendar-page">
@@ -363,8 +410,12 @@ export default function Dashboard() {
 
       <Users />
 
-      {isFormModalOpen && (
-        <div style={modalOverlayStyle} onClick={() => setIsFormModalOpen(false)}>
+      {/* Os portais evitam que o rodapé intercepte cliques nas janelas. */}
+      {isFormModalOpen && createPortal(
+        <div
+          style={modalOverlayStyle}
+          onClick={() => !loading && setIsFormModalOpen(false)}
+        >
           <div style={modalContentStyle} onClick={(e) => e.stopPropagation()}>
             <div
               style={{
@@ -403,6 +454,7 @@ export default function Dashboard() {
                 <div style={{ marginBottom: "10px" }}>
                   <label>Status:</label>
                   <select
+                    disabled={notesUnavailable}
                     value={status}
                     onChange={(e) => setStatus(e.target.value)}
                     style={inputStyle}
@@ -415,7 +467,7 @@ export default function Dashboard() {
                   </select>
                 </div>
 
-                {editEventId && selectedEvent?.start.length === 10 ? (
+                {editEventId && selectedEvent?.start?.length === 10 ? (
                   <p>Dia inteiro em {selectedEvent.date}</p>
                 ) : (
                   <div className="event-form-grid">
@@ -423,7 +475,7 @@ export default function Dashboard() {
                       <label>Início:</label>
                       <input
                         type="datetime-local"
-                        required
+                        required={datesChanged}
                         value={start}
                         onChange={(e) => setStart(e.target.value)}
                         style={inputStyle}
@@ -434,7 +486,7 @@ export default function Dashboard() {
                       <label>Fim:</label>
                       <input
                         type="datetime-local"
-                        required
+                        required={datesChanged}
                         value={end}
                         onChange={(e) => setEnd(e.target.value)}
                         style={inputStyle}
@@ -583,8 +635,13 @@ export default function Dashboard() {
 
                 <div style={{ marginBottom: "20px" }}>
                   <label htmlFor="event-notes">Descrição:</label>
+                  {notesNotice}
+                  {notesUnavailable && (
+                    <p>Você pode salvar os demais campos sem alterar a descrição e o status.</p>
+                  )}
                   <textarea
                     id="event-notes"
+                    disabled={notesUnavailable}
                     rows={4}
                     maxLength={10000 - status.length - 12}
                     value={description}
@@ -609,6 +666,7 @@ export default function Dashboard() {
 
                   <button
                     type="button"
+                    disabled={loading}
                     onClick={() => setIsFormModalOpen(false)}
                     style={{
                       ...closeButtonStyle,
@@ -623,11 +681,15 @@ export default function Dashboard() {
               </form>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
-      {isViewModalOpen && selectedEvent && (
-        <div style={modalOverlayStyle} onClick={() => setIsViewModalOpen(false)}>
+      {isViewModalOpen && selectedEvent && createPortal(
+        <div
+          style={modalOverlayStyle}
+          onClick={() => !loading && setIsViewModalOpen(false)}
+        >
           <div style={modalContentStyle} onClick={(e) => e.stopPropagation()}>
             <div
               style={{
@@ -673,18 +735,14 @@ export default function Dashboard() {
                   marginBottom: "20px",
                 }}
               >
-                <p style={{ margin: 0, fontSize: "0.9rem", color: "#ccc" }}>
+                <p style={{ margin: "0 0 10px", fontSize: "0.9rem", color: "#ccc" }}>
                   <strong>📝 Descrição:</strong>
-                  <br />
-                  <br />
-                  <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                    {selectedEvent.fetching
-                      ? "Consultando o Zoho…"
-                      : selectedEvent.detailError ||
-                        selectedEvent.description ||
-                        "Sem descrição adicional"}
-                  </span>
                 </p>
+                {notesNotice ?? (
+                  <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                    {selectedEvent.description || "Sem descrição adicional"}
+                  </span>
+                )}
               </div>
 
               <div className="modal-actions-row">
@@ -695,12 +753,7 @@ export default function Dashboard() {
                     margin: 0,
                     flex: 1,
                   }}
-                  disabled={
-                    selectedEvent.fetching ||
-                    Boolean(selectedEvent.detailError) ||
-                    !selectedEvent.start ||
-                    !selectedEvent.end
-                  }
+                  disabled={loading}
                   onClick={openEditModal}
                 >
                   ✏️ Editar
@@ -713,19 +766,24 @@ export default function Dashboard() {
                     margin: 0,
                     flex: 1,
                   }}
-                  disabled={selectedEvent.fetching || Boolean(selectedEvent.detailError)}
+                  disabled={loading}
                   onClick={handleDeleteEvent}
                 >
-                  🗑️ Deletar
+                  {loading ? "Deletando…" : "🗑️ Deletar"}
                 </button>
               </div>
 
-              <button style={closeButtonStyle} onClick={() => setIsViewModalOpen(false)}>
+              <button
+                disabled={loading}
+                style={closeButtonStyle}
+                onClick={() => setIsViewModalOpen(false)}
+              >
                 Fechar
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

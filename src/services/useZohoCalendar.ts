@@ -16,6 +16,7 @@ export interface CalendarEvent {
   duration?: string;
   backgroundColor: string;
   description?: string;
+  descriptionLoaded?: boolean;
   status: string;
   calendar: CalendarKey;
   etag?: string;

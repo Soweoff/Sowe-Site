@@ -7,7 +7,7 @@ export default function Privacy() {
     <section className="legal-section">
       <div className="legal-container">
         <h1 className="legal-title">Política de Privacidade</h1>
-        <p className="legal-updated">Última atualização: 20 de outubro de 2026</p>
+        <p className="legal-updated">Última atualização: 21 de dezembro de 2026</p>
 
         <p>
           Esta política explica quais dados o site do <strong>Sowe Studio</strong>{" "}
@@ -22,8 +22,10 @@ export default function Privacy() {
             apenas em formato criptografado) de quem cria uma conta.
           </li>
           <li>
-            <strong>Agendamentos:</strong> informações dos eventos criados pelo
-            estúdio para planejar entregas.
+            <strong>Agendamentos</strong> usam nome, contato, horário e assunto para organizar as conversas no Zoho Calendar. Quando o pedido é feito com login, guardamos também o histórico do pedido na sua conta.
+          </li>
+          <li>
+            <strong>Área do cliente</strong> reúne projetos, links, comentários, aprovações e informações das compras vinculadas. Pessoas autorizadas pelo estúdio podem administrar os dados dos módulos sob sua responsabilidade.
           </li>
           <li>
             <strong>Navegação:</strong> estatísticas de acesso agregadas e
@@ -81,7 +83,8 @@ export default function Privacy() {
         <p>
           Não vendemos dados pessoais. Usamos serviços de infraestrutura para
           operar o site (hospedagem, banco de dados e calendário), que tratam os
-          dados apenas para esse fim.
+          dados apenas para esse fim. A compra de produtos digitais ocorre nas
+          páginas do Gumroad ou da Hotmart, conforme as políticas da plataforma escolhida.
         </p>
 
         <h2>4. Seus direitos</h2>

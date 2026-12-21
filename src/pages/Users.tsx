@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { useEffect, useState } from "react";
 import { api } from "../services/api";
 import { useAuth } from "../context/AuthContext";
@@ -36,7 +37,11 @@ export default function Users() {
       setUsers((current) => current.filter((user) => user.id !== id));
     } catch (err) {
       console.error("Erro ao excluir usuário:", err);
-      alert("Não foi possível excluir o usuário.");
+      alert(
+        isAxiosError(err) && err.response?.status === 409
+          ? "Há projetos ou outros registros vinculados a esta conta."
+          : "Não foi possível excluir o usuário.",
+      );
     }
   }
 

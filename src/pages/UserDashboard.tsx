@@ -1,12 +1,12 @@
 import { useState } from "react";
 import type { EventClickArg } from "@fullcalendar/core";
-import { useZohoCalendar, type CalendarKey } from "../services/useZohoCalendar";
+import { useZohoCalendar } from "../services/useZohoCalendar";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import rrulePlugin from "@fullcalendar/rrule";
 
 export default function UserDashboard() {
-  const [selectedCalendar, setSelectedCalendar] = useState<CalendarKey>("tnk_store");
+  const selectedCalendar = "tnk_store";
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const { events, datesSet, reload, error } = useZohoCalendar(selectedCalendar);
@@ -48,26 +48,7 @@ export default function UserDashboard() {
     <div className="dashboard-container" style={{ position: "relative" }}>
       <h1 className="dashboard-title">Planejamento de Entregas</h1>
 
-      <div style={{ marginBottom: "20px" }}>
-        <label style={{ color: "#ccc", marginRight: "10px" }}>Calendário:</label>
-
-        <select
-          value={selectedCalendar}
-          onChange={(e) => setSelectedCalendar(e.target.value as CalendarKey)}
-          style={{
-            padding: "10px",
-            background: "#2a2a36",
-            color: "#fff",
-            border: "1px solid #444",
-            borderRadius: "8px",
-            cursor: "pointer",
-          }}
-        >
-          <option value="tnk_store">TNK STORE</option>
-          <option value="personal">Sowe Studio</option>
-        </select>
-      </div>
-
+      <p>TNK STORE</p>
       <div className="calendar-wrapper">
         <div
           style={{
@@ -200,14 +181,21 @@ export default function UserDashboard() {
                   <strong>📝 Descrição:</strong>
                   <br />
                   <br />
-                  <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                    {selectedEvent.description ?? "Descrição restrita ao administrador."}
-                    {selectedEvent.description === "" && "Sem descrição adicional"}
+                  <span
+                    style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+                  >
+                    {selectedEvent.description ??
+                      "Descrição restrita ao administrador."}
+                    {selectedEvent.description === "" &&
+                      "Sem descrição adicional"}
                   </span>
                 </p>
               </div>
 
-              <button style={closeButtonStyle} onClick={() => setIsModalOpen(false)}>
+              <button
+                style={closeButtonStyle}
+                onClick={() => setIsModalOpen(false)}
+              >
                 Fechar
               </button>
             </div>

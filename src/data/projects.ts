@@ -26,33 +26,33 @@ export const categoryLabels: Record<Category | "all", string> = {
 export const projects: Project[] = [
   {
     id: "video-0OKPMsnscHc",
-    title: "Vídeo em destaque 1",
+    title: "Balloon Animation",
     category: "video",
-    description: "Edição e efeitos visuais produzidos pelo Sowe Studio.",
+    description: "Animação de balão em 3D.",
     youtubeId: "0OKPMsnscHc",
     tags: ["Edição", "VFX"],
   },
   {
     id: "video-SGsAEn5kTUA",
-    title: "Vídeo em destaque 2",
+    title: "Automotive GT",
     category: "video",
-    description: "Edição e efeitos visuais produzidos pelo Sowe Studio.",
+    description: "Exercício de criação de uma cena automotiva em 3D.",
     youtubeId: "SGsAEn5kTUA",
     tags: ["Edição", "VFX"],
   },
   {
     id: "video-EDDi_Vi1650",
-    title: "Vídeo em destaque 3",
+    title: "Hologram Effect",
     category: "video",
-    description: "Edição e efeitos visuais produzidos pelo Sowe Studio.",
+    description: "Composição e efeitos visuais para criar um holograma.",
     youtubeId: "EDDi_Vi1650",
     tags: ["Edição", "VFX"],
   },
   {
     id: "video-SH_VTSTyy9Q",
-    title: "Vídeo em destaque 4",
+    title: "Kawazzak",
     category: "video",
-    description: "Edição e efeitos visuais produzidos pelo Sowe Studio.",
+    description: "Abertura para canal do YouTube.",
     youtubeId: "SH_VTSTyy9Q",
     tags: ["Edição", "VFX"],
   },
@@ -92,7 +92,9 @@ export function filterProjects(
   list: Project[],
   category: Category | "all",
 ): Project[] {
-  return category === "all" ? list : list.filter((p) => p.category === category);
+  return category === "all"
+    ? list
+    : list.filter((p) => p.category === category);
 }
 
 export function projectImage(project: Project): string {

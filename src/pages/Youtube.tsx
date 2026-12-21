@@ -1,3 +1,5 @@
+import CS2 from "./CS2";
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { usePageTitle } from "../services/usePageTitle";
 import { api } from "../services/api";
@@ -50,7 +52,7 @@ const fmt = (n: number | null | undefined) =>
   typeof n === "number" ? n.toLocaleString("pt-BR") : "...";
 
 export default function Youtube() {
-  usePageTitle("Canais do YouTube");
+  usePageTitle("Canais do YouTube, CS2 e patrocinadores");
 
   // Números ao vivo, direto da API do YouTube (via backend, com cache de 10 min).
   const [live, setLive] = useState<Record<string, LiveChannel>>({});
@@ -94,60 +96,63 @@ export default function Youtube() {
 
   return (
     <>
-      {/* MAIN */}
-      <main>
-        <div className="content">
-          <h1>
-            3 CANAIS <br /> NO YOUTUBE
-          </h1>
+      <div className="content">
+        <h1>
+          3 CANAIS <br /> NO YOUTUBE
+        </h1>
 
-          <p className="description">
-            Criador de conteúdo com 3 canais focados em edição, VFX, 3D,
-            tecnologia e CS2.
-          </p>
+        <p className="description">
+          Criador de conteúdo com 3 canais focados em edição, VFX, 3D,
+          tecnologia e CS2.
+        </p>
+        <div className="buttons">
+          <Link to="/youtube#cs2" className="btn-get-started">
+            CS2 e patrocinadores ↓
+          </Link>
         </div>
+      </div>
 
-        <section className="youtube-section">
-          <h2>Meus Canais no YouTube</h2>
+      <section className="youtube-section">
+        <h2>Meus Canais no YouTube</h2>
 
-          <div className="youtube-list">
-            {CHANNELS.map((channel) => {
-              const liveData = live[channel.id];
-              const backup = fallback[channel.id];
-              const subs = liveData ? liveData.subscribers : backup?.subs;
-              const views = liveData ? liveData.views : backup?.views;
+        <div className="youtube-list">
+          {CHANNELS.map((channel) => {
+            const liveData = live[channel.id];
+            const backup = fallback[channel.id];
+            const subs = liveData ? liveData.subscribers : backup?.subs;
+            const views = liveData ? liveData.views : backup?.views;
 
-              return (
-                <div className="youtube-card" key={channel.id}>
-                  <img
-                    className="channel-avatar"
-                    src={channel.avatar}
-                    alt={channel.name}
-                  />
-                  <div className="channel-info">
-                    <h3>{channel.name}</h3>
-                    <p>
-                      {liveData && liveData.subscribers === null
-                        ? "inscritos ocultos"
-                        : `${fmt(subs)} inscritos`}{" "}
-                      • {fmt(views)} views totais
-                      {liveData ? ` • ${fmt(liveData.videos)} vídeos` : ""}
-                    </p>
-                  </div>
-                  <a
-                    href={channel.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="channel-button"
-                  >
-                    Ver canal
-                  </a>
+            return (
+              <div className="youtube-card" key={channel.id}>
+                <img
+                  className="channel-avatar"
+                  src={channel.avatar}
+                  alt={channel.name}
+                />
+                <div className="channel-info">
+                  <h3>{channel.name}</h3>
+                  <p>
+                    {liveData && liveData.subscribers === null
+                      ? "inscritos ocultos"
+                      : `${fmt(subs)} inscritos`}{" "}
+                    • {fmt(views)} views totais
+                    {liveData ? ` • ${fmt(liveData.videos)} vídeos` : ""}
+                  </p>
                 </div>
-              );
-            })}
-          </div>
-        </section>
-      </main>
+                <a
+                  href={channel.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="channel-button"
+                >
+                  Ver canal
+                </a>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+      <CS2 />
     </>
   );
 }

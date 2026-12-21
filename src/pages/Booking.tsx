@@ -1,3 +1,6 @@
+import { useSearchParams } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { clock, useText } from "../studio/data";
 import { useEffect, useState, type FormEvent } from "react";
 import { isAxiosError } from "axios";
 import { api } from "../services/api";
@@ -33,7 +36,10 @@ function errorMessage(err: unknown): string {
 }
 
 export default function Booking() {
-  usePageTitle("Agendar uma conversa");
+  const { token } = useAuth();
+  const [params] = useSearchParams();
+  const t = useText();
+  usePageTitle(t("Agendar uma conversa", "Book a call"));
 
   const [days, setDays] = useState<DaySlots[]>([]);
   const [loading, setLoading] = useState(true);
@@ -43,7 +49,9 @@ export default function Booking() {
 
   const [name, setName] = useState("");
   const [contact, setContact] = useState("");
-  const [subject, setSubject] = useState("");
+  const [subject, setSubject] = useState(
+    (params.get("assunto") ?? "").slice(0, 500),
+  );
   const [website, setWebsite] = useState(""); // campo-isca (robôs preenchem)
 
   const [sending, setSending] = useState(false);
@@ -77,7 +85,7 @@ export default function Booking() {
     try {
       setSending(true);
       setFormError("");
-      const result = await api.post("/booking", {
+      const result = await api.post(token ? "/booking/mine" : "/booking", {
         name,
         contact,
         subject: subject || undefined,
@@ -85,9 +93,16 @@ export default function Booking() {
         website,
       });
       setUnconfirmed(Boolean(result.data?.warning));
-      setSent(formatLong(`${date}T${time}`));
+      setSent(t(formatLong(`${date}T${time}`), clock(`${date}T${time}`)));
     } catch (err) {
-      setFormError(errorMessage(err));
+      setFormError(
+        t(
+          errorMessage(err),
+          isAxiosError(err) && err.response?.status === 409
+            ? "That time is no longer available. Choose another."
+            : "Could not send your request. Please try again.",
+        ),
+      );
       if (isAxiosError(err) && err.response?.status === 409) {
         setTime("");
         loadSlots();
@@ -102,19 +117,24 @@ export default function Booking() {
       <section className="booking-section">
         <div className="booking-container">
           <div className="booking-card booking-done">
-            <h2>Pedido enviado!</h2>
+            <h2>{t("Pedido enviado!", "Request sent!")}</h2>
             <p>
-              Você pediu uma conversa para <strong>{sent}</strong>.
+              {t("Você pediu uma conversa para", "You requested a meeting for")}{" "}
+              <strong>{sent}</strong>.
             </p>
             {unconfirmed ? (
               <p role="alert">
-                Seu pedido foi recebido, mas não consegui confirmar os dados de contato na agenda.
-                Fale com a Sowe Studio para confirmar o horário. Não precisa reenviar o pedido.
+                {t(
+                  "Seu pedido foi recebido, mas não consegui confirmar os dados de contato na agenda. Fale com a Sowe Studio para confirmar o horário. Não precisa reenviar o pedido.",
+                  "Request received. Please contact Sowe Studio to confirm your details. No need to resubmit.",
+                )}
               </p>
             ) : (
               <p>
-                Vou analisar e confirmar pelo contato que você informou. O horário
-                só fica garantido depois da minha confirmação.
+                {t(
+                  "Vou analisar e confirmar pelo contato que você informou. O horário só fica garantido depois da minha confirmação.",
+                  "I’ll confirm via the contact you provided. Your time is pending until then.",
+                )}
               </p>
             )}
           </div>
@@ -126,32 +146,45 @@ export default function Booking() {
   return (
     <section className="booking-section">
       <div className="booking-container">
-        <h2 className="portfolio-title">Agendar uma conversa</h2>
+        <h2 className="portfolio-title">
+          {t("Agendar uma conversa", "Book a call")}
+        </h2>
         <p className="portfolio-subtitle">
-          Escolha um horário para falarmos sobre o seu projeto. Cada conversa
-          dura 1 hora e é confirmada por mim.
+          {t(
+            "Escolha um horário para falarmos sobre o seu projeto. Cada conversa dura 1 hora e é confirmada por mim.",
+            "Choose a time to discuss your project. Calls last an hour and require my confirmation.",
+          )}
         </p>
 
-        {loading && <p className="booking-note">Carregando horários…</p>}
+        {loading && (
+          <p className="booking-note">
+            {t("Carregando horários…", "Loading available times…")}
+          </p>
+        )}
 
         {loadError && (
           <p className="booking-note booking-error">
             {loadError}{" "}
             <button type="button" className="btn-secondary" onClick={loadSlots}>
-              Tentar de novo
+              {t("Tentar de novo", "Retry")}
             </button>
           </p>
         )}
 
         {!loading && !loadError && days.length === 0 && (
           <p className="booking-note">
-            Não há horários livres nos próximos dias. Chame no WhatsApp.
+            {t(
+              "Não há horários livres nos próximos dias. Chame no WhatsApp.",
+              "No times available. Contact me on WhatsApp.",
+            )}
           </p>
         )}
 
         {days.length > 0 && (
           <div className="booking-card">
-            <h3 className="booking-step">1. Escolha o dia</h3>
+            <h3 className="booking-step">
+              {t("1. Escolha o dia", "1. Choose a day")}
+            </h3>
             <div className="booking-days">
               {days.map((d) => (
                 <button
@@ -164,14 +197,23 @@ export default function Booking() {
                     setTime("");
                   }}
                 >
-                  {formatDay(d.date)}
+                  {t(
+                    formatDay(d.date),
+                    new Date(d.date + "T12:00").toLocaleDateString("en-US", {
+                      weekday: "short",
+                      month: "short",
+                      day: "numeric",
+                    }),
+                  )}
                 </button>
               ))}
             </div>
 
             {date && (
               <>
-                <h3 className="booking-step">2. Escolha o horário</h3>
+                <h3 className="booking-step">
+                  {t("2. Escolha o horário", "2. Choose a time")}
+                </h3>
                 <div className="booking-days">
                   {times.map((t) => (
                     <button
@@ -185,17 +227,27 @@ export default function Booking() {
                     </button>
                   ))}
                 </div>
-                <p className="booking-note">Horário de Brasília.</p>
+                <p className="booking-note">
+                  {t("Horário de Brasília.", "São Paulo time (UTC−3).")}{" "}
+                  {time && (
+                    <strong>
+                      {t("No seu fuso", "Your local time")} ·{" "}
+                      {clock(date + "T" + time)}
+                    </strong>
+                  )}
+                </p>
               </>
             )}
 
             {date && time && (
               <form onSubmit={handleSubmit} className="booking-form">
-                <h3 className="booking-step">3. Seus dados</h3>
+                <h3 className="booking-step">
+                  {t("3. Seus dados", "3. Your details")}
+                </h3>
 
                 <input
                   type="text"
-                  placeholder="Seu nome"
+                  placeholder={t("Seu nome", "Your name")}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
@@ -204,14 +256,20 @@ export default function Booking() {
                 />
                 <input
                   type="text"
-                  placeholder="WhatsApp (com DDD) ou e-mail"
+                  placeholder={t(
+                    "WhatsApp (com DDD) ou e-mail",
+                    "WhatsApp (with country code) or email",
+                  )}
                   value={contact}
                   onChange={(e) => setContact(e.target.value)}
                   required
                   maxLength={120}
                 />
                 <textarea
-                  placeholder="Sobre o que você quer conversar? (opcional)"
+                  placeholder={t(
+                    "Sobre o que você quer conversar? (opcional)",
+                    "Tell me about your project (optional)",
+                  )}
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
                   maxLength={500}
@@ -234,10 +292,17 @@ export default function Booking() {
                   <p className="booking-note booking-error">{formError}</p>
                 )}
 
-                <button type="submit" className="btn-primary" disabled={sending}>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={sending}
+                >
                   {sending
-                    ? "Enviando..."
-                    : `Pedir ${formatDay(date)} às ${time}`}
+                    ? t("Enviando...", "Sending...")
+                    : t(
+                        `Pedir ${formatDay(date)} às ${time}`,
+                        `Request · ${clock(date + "T" + time)}`,
+                      )}
                 </button>
               </form>
             )}

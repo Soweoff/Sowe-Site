@@ -1,3 +1,4 @@
+import { useText } from "../studio/data";
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate, Link } from "react-router-dom";
@@ -5,6 +6,7 @@ import { getApiErrorMessage } from "../services/errors";
 
 export default function Register() {
   const navigate = useNavigate();
+  const t = useText();
   const { register } = useAuth();
 
   const [name, setName] = useState("");
@@ -23,7 +25,10 @@ export default function Register() {
       alert(
         getApiErrorMessage(
           error,
-          "Erro ao criar conta. Confira os dados (a senha precisa ter de 6 a 72 caracteres).",
+          t(
+            "Erro ao criar conta. Confira os dados (a senha precisa ter de 6 a 72 caracteres).",
+            "Check your details. Passwords must contain between 6 and 72 characters.",
+          ),
         ),
       );
     } finally {
@@ -35,12 +40,12 @@ export default function Register() {
     <section className="auth-section">
       <div className="auth-container">
         <div className="auth-card">
-          <h2>Criar nova conta</h2>
+          <h2>{t("Criar nova conta", "Create your account")}</h2>
 
           <form onSubmit={handleRegister} className="auth-form">
             <input
               type="text"
-              placeholder="Seu nome"
+              placeholder={t("Seu nome", "Your name")}
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -48,7 +53,7 @@ export default function Register() {
 
             <input
               type="email"
-              placeholder="Seu email"
+              placeholder={t("Seu email", "Your email")}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -56,19 +61,22 @@ export default function Register() {
 
             <input
               type="password"
-              placeholder="Sua senha"
+              placeholder={t("Sua senha", "Your password")}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
 
             <button type="submit" className="btn-signing" disabled={loading}>
-              {loading ? "Criando..." : "Criar conta"}
+              {loading
+                ? t("Criando...", "Creating account...")
+                : t("Criar conta", "Sign up")}
             </button>
           </form>
 
           <p className="auth-footer">
-            Já tem conta? <Link to="/login">Entrar</Link>
+            {t("Já tem conta?", "Already have an account?")}{" "}
+            <Link to="/login">{t("Entrar", "Log in")}</Link>
           </p>
         </div>
       </div>

@@ -1,209 +1,141 @@
-import { Outlet, Link } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useState, useEffect } from "react";
+import { useAuth } from "../context/AuthContext";
 import { BRAND } from "../data/brand";
+import { useText } from "../studio/data";
 
-export default function Layout() {
-  const { token, role, logout } = useAuth();
-  const [menuOpen, setMenuOpen] = useState(false);
-
+export function Logo() {
+  return (
+    <Link className="identity" to="/">
+      <span className="sign" aria-hidden>
+        S
+      </span>
+      Sowe Studio
+    </Link>
+  );
+}
+export default function Layout({ toggle }: { toggle: () => void }) {
+  const { token, role } = useAuth();
+  const [open, set] = useState(false);
+  const { pathname, hash } = useLocation();
+  const t = useText();
+  const account = token
+    ? role === "ADMIN"
+      ? "/admin"
+      : "/dashboard"
+    : "/login";
+  const label = token ? t("Painel", "Account") : t("Entrar", "Log in");
+  const modern = [
+    "/",
+    "/portfolio",
+    "/edition",
+    "/sobre",
+    "/products",
+  ].includes(pathname);
   useEffect(() => {
-    if (menuOpen) {
-      document.body.classList.add("menu-open");
-    } else {
-      document.body.classList.remove("menu-open");
-    }
-
-    return () => {
-      document.body.classList.remove("menu-open");
-    };
-  }, [menuOpen]);
-
-  function closeMenu() {
-    setMenuOpen(false);
-  }
-
+    if (hash === "#cs2") document.getElementById("cs2")?.scrollIntoView();
+    else window.scrollTo({ top: 0, behavior: "instant" });
+  }, [pathname, hash]);
   return (
     <div className="layout-wrapper">
-      {/* BACKGROUND */}
-      <img
-        className="image-gradient"
-        src="https://res.cloudinary.com/dvqbwddan/image/upload/v1771988142/Sowe-Site/gradient_hhkjkr.png"
-        alt="gradient"
-      />
-
-      <div className="layer-blur"></div>
-
-      {/* CONTAINER */}
-      <div className="container">
-        <header>
-          <h1 className="logo">
-            <Link
-              to="/"
-              className="logo-link"
-              onClick={closeMenu}
-              aria-label="Sowe Studio — página inicial"
-            >
-              <img className="logo-emblem" src={BRAND.emblem} alt="Sowe Studio" />
-            </Link>
-          </h1>
-
-          {/* MENU MOBILE */}
-          <button
-            className="menu-toggle"
-            onClick={() => setMenuOpen(!menuOpen)}
-            aria-label="Abrir menu"
+      <div className="studio">
+        <div
+          className="mast"
+          role="banner"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") set(false);
+          }}
+        >
+          <div
+            className="row bounds"
+            onClick={(e) => {
+              if ((e.target as Element).closest("a")) set(false);
+            }}
           >
-            ☰
-          </button>
-
-          {/* NAV */}
-          <nav className={menuOpen ? "nav active" : "nav"}>
-            <Link to="/" onClick={closeMenu}>
-              Home
-            </Link>
-            <Link to="/portfolio" onClick={closeMenu}>
-              Portfólio
-            </Link>
-            <Link to="/agendar" onClick={closeMenu}>
-              Agendar
-            </Link>
-            <Link to="/youtube" onClick={closeMenu}>
-              Youtube
-            </Link>
-            <Link to="/edition" onClick={closeMenu}>
-              Edição
-            </Link>
-            <Link to="/cs2" onClick={closeMenu}>
-              CS2
-            </Link>
-            <Link to="/products" onClick={closeMenu}>
-              Produtos
-            </Link>
-            <Link to="/websites" onClick={closeMenu}>
-              Websites
-            </Link>
-
-            <div className="mobile-auth-actions">
-              {!token ? (
-                <Link
-                  to="/login"
-                  className="mobile-login-button"
-                  onClick={closeMenu}
+            <Logo />
+            <div
+              role="navigation"
+              aria-label="Sowe Studio"
+              className={"links" + (open ? " open" : "")}
+              id="pages"
+              onClick={() => set(false)}
+            >
+              {[
+                ["/portfolio", t("Portfólio", "Work")],
+                ["/edition", t("Serviços", "Services")],
+                ["/youtube", t("Canais", "Channels")],
+                ["/products", t("Loja", "Shop")],
+                ["/sobre", t("Sobre mim", "About")],
+              ].map(([to, name]) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  className={({ isActive }) => (isActive ? "on" : "")}
                 >
-                  Login
-                </Link>
-              ) : (
-                <>
-                  {role === "ADMIN" ? (
-                    <Link
-                      to="/admin"
-                      className="mobile-login-button"
-                      onClick={closeMenu}
-                    >
-                      Dashboard
-                    </Link>
-                  ) : (
-                    <Link
-                      to="/dashboard"
-                      className="mobile-login-button"
-                      onClick={closeMenu}
-                    >
-                      Dashboard
-                    </Link>
-                  )}
-
-                  <button
-                    onClick={() => {
-                      logout();
-                      closeMenu();
-                    }}
-                    className="mobile-logout-button"
-                  >
-                    Logout
-                  </button>
-                </>
-              )}
-            </div>
-          </nav>
-
-          <div className="desktop-auth-actions">
-            {!token ? (
-              <Link to="/login" className="btn-signing">
-                Login
+                  {name}
+                </NavLink>
+              ))}
+              <Link className="mobileOnly" to="/agendar">
+                {t("Agendar conversa", "Book a call")}
               </Link>
-            ) : (
-              <div className="header-actions">
-                {role === "ADMIN" ? (
-                  <Link to="/admin" className="btn-signing">
-                    Dashboard
-                  </Link>
-                ) : (
-                  <Link to="/dashboard" className="btn-signing">
-                    Dashboard
-                  </Link>
-                )}
-
-                <button onClick={logout} className="btn-signing logout-btn">
-                  Logout
-                </button>
-              </div>
-            )}
+            </div>
+            <div className="flex actions">
+              <button
+                type="button"
+                className="tool gold"
+                aria-label={t("Switch to English", "Mudar para português")}
+                onClick={toggle}
+              >
+                {t("EN", "PT")}
+              </button>
+              <Link className="tool" to={account} onClick={() => set(false)}>
+                {label}
+              </Link>
+              <Link className="btn primary" to="/agendar">
+                {t("Agendar", "Book a call")} ↗
+              </Link>
+              <button
+                className="burger"
+                aria-expanded={open}
+                aria-controls="pages"
+                aria-label="Menu"
+                onClick={() => set(!open)}
+              >
+                {open ? "×" : "☰"}
+              </button>
+            </div>
           </div>
-        </header>
-
-        {/* PÁGINAS */}
-        <main>
+        </div>
+      </div>
+      {modern ? (
+        <main className="studio">
           <Outlet />
         </main>
+      ) : (
+        <div className="container">
+          <main>
+            <Outlet />
+          </main>
+        </div>
+      )}
+      <div className="studio">
+        <div role="contentinfo" className="bottom">
+          <div className="bounds row wrap foot">
+            <Logo />
+            <div className="flex">
+              <Link to="/portfolio?tipo=site">Websites</Link>
+              <Link to="/youtube">YouTube</Link>
+              <Link to="/youtube#cs2">CS2</Link>
+              <a href="https://www.instagram.com/sowevfx">Instagram</a>
+              <a href={BRAND.whatsapp}>WhatsApp</a>
+              <Link to="/privacidade">{t("Privacidade", "Privacy")}</Link>
+            </div>
+            <small>
+              © {new Date().getFullYear()} Sowe Studio · CNPJ 62.808.317/0001-06
+            </small>
+          </div>
+        </div>
       </div>
-
-      {/* FOOTER */}
-      <footer className="footer">
-        <div className="footer-content">
-          <div className="footer-brand">
-            <img
-              className="footer-logo"
-              src={BRAND.fullLogo}
-              alt="Sowe Studio"
-              loading="lazy"
-            />
-            <p>VFX • 3D • Motion • Design</p>
-          </div>
-
-          <div className="footer-links">
-            <a
-              href="https://www.youtube.com/@Sowevfx"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              YouTube
-            </a>
-
-            <a
-              href="https://www.instagram.com/sowevfx"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Instagram
-            </a>
-
-            <a
-              href={BRAND.whatsapp}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              WhatsApp
-            </a>
-
-            <Link to="/privacidade">Privacidade</Link>
-          </div>
-        </div>
-
-        <div className="footer-bottom">
-          © 2026 Sowe Studio. CNPJ: 62.808.317/0001-06.
-        </div>
-      </footer>
     </div>
   );
 }

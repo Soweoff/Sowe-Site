@@ -1,3 +1,5 @@
+import { jwtDecode } from "jwt-decode";
+import { useText } from "../studio/data";
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate, Link } from "react-router-dom";
@@ -5,6 +7,7 @@ import { getApiErrorMessage } from "../services/errors";
 
 export default function Login() {
   const navigate = useNavigate();
+  const t = useText();
   const { login } = useAuth();
 
   const [email, setEmail] = useState("");
@@ -25,7 +28,7 @@ export default function Login() {
       }
 
       // decodifica JWT
-      const decoded: any = JSON.parse(atob(token.split(".")[1]));
+      const decoded = jwtDecode<{ role: string }>(token);
 
       // redireciona baseado no role
       if (decoded.role === "ADMIN") {
@@ -35,7 +38,12 @@ export default function Login() {
       }
     } catch (error) {
       console.error(error);
-      alert(getApiErrorMessage(error, "Email ou senha inválidos"));
+      alert(
+        getApiErrorMessage(
+          error,
+          t("Email ou senha inválidos", "Incorrect email or password"),
+        ),
+      );
     } finally {
       setLoading(false);
     }
@@ -45,12 +53,12 @@ export default function Login() {
     <section className="auth-section">
       <div className="auth-container">
         <div className="auth-card">
-          <h2>Entrar na sua conta</h2>
+          <h2>{t("Entrar na sua conta", "Sign in to your account")}</h2>
 
           <form onSubmit={handleLogin} className="auth-form">
             <input
               type="email"
-              placeholder="Seu email"
+              placeholder={t("Seu email", "Your email")}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -58,19 +66,22 @@ export default function Login() {
 
             <input
               type="password"
-              placeholder="Sua senha"
+              placeholder={t("Sua senha", "Your password")}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
 
             <button type="submit" className="btn-signing" disabled={loading}>
-              {loading ? "Entrando..." : "Entrar"}
+              {loading
+                ? t("Entrando...", "Signing in...")
+                : t("Entrar", "Log in")}
             </button>
           </form>
 
           <p className="auth-footer">
-            Não tem conta? <Link to="/register">Criar conta</Link>
+            {t("Não tem conta?", "New here?")}{" "}
+            <Link to="/register">{t("Criar conta", "Sign up")}</Link>
           </p>
         </div>
       </div>

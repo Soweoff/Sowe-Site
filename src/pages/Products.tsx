@@ -1,170 +1,160 @@
-import { optimizeImage } from "../services/cloudinary";
+import { useState } from "react";
 import { usePageTitle } from "../services/usePageTitle";
+import { isWork, useCatalog, useText, type Entry } from "../studio/data";
+import { optimizeImage } from "../services/cloudinary";
 
 export default function Products() {
-  usePageTitle("Cursos e produtos digitais");
-
+  const t = useText();
+  usePageTitle(t("Loja", "Shop"));
+  const [kind, set] = useState("");
+  const { entries, error, reload } = useCatalog();
+  const groups: Record<string, string> = {
+    "": t("Todos", "All"),
+    preset: "Presets",
+    lut: "LUTs",
+    plugin: "Plugins",
+    course: t("Cursos", "Courses"),
+  };
+  const cdn = "https://res.cloudinary.com/dvqbwddan/image/upload/";
+  const goods: Entry[] = [
+    ...entries.filter((p) => !isWork(p.kind)),
+    {
+      id: -1,
+      kind: "preset",
+      title: t("Pack de Edição", "Editing pack"),
+      description: t(
+        "Presets, LUTs e templates para acelerar a edição.",
+        "Presets, LUTs and templates to speed up your edit.",
+      ),
+      cover: optimizeImage(
+        cdn + "v1770753125/Sowe-Site/Capa-do-Pack-de-editing_u3a4ht.jpg",
+        900,
+      ),
+      url: "https://evertonwience.gumroad.com/l/mgqmy",
+    },
+    {
+      id: -2,
+      kind: "course",
+      title: "CS Economy",
+      description: t(
+        "Curso em português sobre o mercado de skins de CS2.",
+        "Portuguese course on the CS2 skin market.",
+      ),
+      cover: optimizeImage(
+        cdn + "v1770788616/Sowe-Site/Capa-CS-ECONOMY_vtypfr.jpg",
+        900,
+      ),
+      url: "https://go.hotmart.com/G104389853D",
+    },
+    {
+      id: -3,
+      kind: "course",
+      title: "Criptomoedas do Zero",
+      description: t(
+        "Segurança, carteiras, trading e uso real. Curso em português.",
+        "Wallets, security and trading. Taught in Portuguese.",
+      ),
+      cover: optimizeImage(
+        cdn + "v1769550317/Sowe-Site/CAPA-DO-CURSO_ezbomx.jpg",
+        900,
+      ),
+      url: "https://go.hotmart.com/W104080017A?dp=1",
+    },
+  ];
+  const filtered = goods.filter(
+    (g) => !kind || g.kind === kind || (kind === "lut" && g.id === -1),
+  );
   return (
-    <>
-      <div className="content">
-        <h1>
-          CURSOS <br /> E PRODUTOS
-        </h1>
-
-        <p className="description">
-          Cursos e produtos digitais sobre edição, After Effects, Blender, VFX,
-          skins de CS2 e criptomoedas.
+    <div className="bounds section">
+      <div className="title">
+        <div className="eyebrow">Sowe Store</div>
+        <h1>{t("Ferramentas de edição", "Editing tools")}</h1>
+        <p>
+          {t(
+            "Escolha seu produto aqui. Confira a compatibilidade, o preço e a licença na página de compra do Gumroad ou da Hotmart.",
+            "Choose your product here. Check compatibility, pricing and licensing on Gumroad or Hotmart before you buy.",
+          )}
         </p>
       </div>
-
-      <section className="products-section">
-        {/* ================= CURSOS ================= */}
-        <h2 className="products-title">Cursos</h2>
-
-        <div className="products-grid">
-          {/* Curso 1 */}
-          <div className="product-card">
-            <img
-              src={optimizeImage(
-                "https://res.cloudinary.com/dvqbwddan/image/upload/v1769550317/Sowe-Site/CAPA-DO-CURSO_ezbomx.jpg",
-                900,
-              )}
-              alt="Curso Criptomoedas"
-              loading="lazy"
-            />
-            <h3>
-              Criptomoedas do Zero: Segurança, Carteiras, Trading e Uso Real
-            </h3>
-            <p>
-              Este curso foi criado para quem quer entender de verdade o mercado
-              de criptomoedas, sem promessas de lucro fácil e sem cair em
-              golpes. Você aprenderá fundamentos do Bitcoin, blockchain,
-              carteiras, exchanges e estratégias de trading.
-            </p>
-            <a
-              href="https://go.hotmart.com/W104080017A?dp=1"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="product-button"
-            >
-              Saiba mais
-            </a>
+      <div className="tabs space">
+        {Object.entries(groups).map(([k, name]) => (
+          <button
+            key={k}
+            aria-pressed={k === kind}
+            className={k === kind ? "on" : ""}
+            onClick={() => set(k)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      {error && (
+        <button className="adminNote" onClick={reload}>
+          {t("Catálogo parcial. Tentar novamente", "Partial catalog. Retry")}
+        </button>
+      )}
+      <div className="cards">
+        {filtered.map((g) => {
+          const store = new URL(g.url).hostname.endsWith("gumroad.com")
+            ? "Gumroad"
+            : "Hotmart";
+          return (
+            <article className="stack product" key={g.id}>
+              <a
+                className="art photo"
+                href={g.url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <img
+                  loading="lazy"
+                  src={g.cover}
+                  alt={g.title}
+                  referrerPolicy="no-referrer"
+                />
+                <span className="badge">
+                  {g.id === -1 ? "Presets + LUTs" : groups[g.kind]}
+                </span>
+              </a>
+              <h3>{g.title}</h3>
+              <p>{g.description}</p>
+              <a
+                href={g.url}
+                className="btn primary"
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t("Comprar no", "Buy on")} {store} ↗
+              </a>
+            </article>
+          );
+        })}
+        {!filtered.length && (
+          <div className="panel stack">
+            <h3>{groups[kind]}</h3>
+            <p>{t("Em breve", "Coming soon")}</p>
           </div>
-
-          {/* Curso 2 */}
-          <div className="product-card">
-            <img
-              src={optimizeImage(
-                "https://res.cloudinary.com/dvqbwddan/image/upload/v1770788616/Sowe-Site/Capa-CS-ECONOMY_vtypfr.jpg",
-                900,
-              )}
-              alt="CS Economy"
-              loading="lazy"
-            />
-            <h3>CS ECONOMY</h3>
-            <p>
-              Método estruturado para transformar conhecimento sobre skins em
-              resultado. Aprenda análise de mercado, oportunidades e estratégias
-              profissionais de trade.
-            </p>
-            <a
-              href="https://go.hotmart.com/G104389853D"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="product-button"
-            >
-              Saiba mais
-            </a>
-          </div>
-
-          {/* Curso 3 */}
-          <div className="product-card">
-            <img
-              src={optimizeImage(
-                "https://res.cloudinary.com/dvqbwddan/image/upload/v1770783426/Sowe-Site/Capa-do-curso-de-edi%C3%A7%C3%A3o_ahcoie.jpg",
-                900,
-              )}
-              alt="Edição de Alto Valor"
-              loading="lazy"
-            />
-            <h3>Edição de Alto Valor</h3>
-            <p>
-              Edição estratégica para YouTube, reels, campanhas e modelagem 3D.
-              Blender, Cinema 4D, EmberGen, Marvelous Designer, After Effects e
-              Premiere aplicados à produção profissional.
-            </p>
-            <span className="product-button disabled" aria-disabled="true">
-              Em breve
-            </span>
-          </div>
-        </div>
-
-        <p className="page-note">
-          Conteúdo educacional. Não há garantia de resultados nem recomendação
-          de investimento: ganhos em trading e em skins envolvem risco.
+        )}
+      </div>
+      {(!kind || kind === "course") && (
+        <p className="note">
+          {t(
+            "Conteúdo educacional. Ganhos em trading e skins envolvem risco, sem garantia de resultado.",
+            "Educational content. Trading and skins carry risk. Results are not guaranteed.",
+          )}
         </p>
-
-        {/* ================= PRODUTOS ================= */}
-        <h2 className="products-title">Produtos</h2>
-
-        <div className="products-grid">
-          {/* Produto 1 */}
-          <div className="product-card">
-            <img
-              src={optimizeImage(
-                "https://res.cloudinary.com/dvqbwddan/image/upload/v1772001857/Sowe-Site/Estilos%20de%20edi%C3%A7%C3%A3o/3D_jypqhk.png",
-                900,
-              )}
-              alt="Modelos 3D"
-              loading="lazy"
-            />
-            <h3>Modelos 3D</h3>
-            <p>Assets otimizados para vídeos, jogos e renders.</p>
-            <span className="product-button disabled" aria-disabled="true">
-              Em breve
-            </span>
-          </div>
-
-          {/* Produto 2 */}
-          <div className="product-card">
-            <img
-              src={optimizeImage(
-                "https://res.cloudinary.com/dvqbwddan/image/upload/v1777745790/Sowe-Site/ky3cmkih_gh13pq.jpg",
-                900,
-              )}
-              alt="Assets"
-              loading="lazy"
-            />
-            <h3>Assets & Packs</h3>
-            <p>Packs de efeitos, overlays e elementos visuais.</p>
-            <span className="product-button disabled" aria-disabled="true">
-              Em breve
-            </span>
-          </div>
-
-          {/* Produto 3 */}
-          <div className="product-card">
-            <img
-              src={optimizeImage(
-                "https://res.cloudinary.com/dvqbwddan/image/upload/v1770753125/Sowe-Site/Capa-do-Pack-de-editing_u3a4ht.jpg",
-                900,
-              )}
-              alt="Pack de Edição"
-              loading="lazy"
-            />
-            <h3>Pack de Edição</h3>
-            <p>Presets, LUTs e templates para acelerar seu workflow.</p>
-            <a
-              href="https://evertonwience.gumroad.com/l/mgqmy"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="product-button"
-            >
-              Ver produto
-            </a>
-          </div>
+      )}
+      {!kind && (
+        <div className="band mt">
+          <h3>
+            {t(
+              "Modelos 3D, assets e Edição de Alto Valor",
+              "3D models, assets and Edição de Alto Valor",
+            )}
+          </h3>
+          <span className="badge">{t("Em breve", "Coming soon")}</span>
         </div>
-      </section>
-    </>
+      )}
+    </div>
   );
 }

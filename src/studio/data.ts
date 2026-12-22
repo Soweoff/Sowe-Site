@@ -1,3 +1,4 @@
+import { youtubeIdFromUrl } from "../services/portfolioVideo";
 import { createContext, useContext, useEffect, useState } from "react";
 import { isAxiosError } from "axios";
 import { api } from "../services/api";
@@ -20,6 +21,12 @@ export function problem(error: unknown) {
       : typeof m?.message === "string"
         ? m.message
         : "Confira os dados, datas e links HTTPS.";
+  if (!error.response)
+    return "A API não respondeu. Confira sua conexão e tente novamente.";
+  if (status === 429)
+    return "Muitas solicitações. Aguarde um momento e tente novamente.";
+  if (status && status >= 500)
+    return "Falha no servidor (" + status + "). Tente novamente em instantes.";
   return "Não foi possível concluir a solicitação. Tente novamente.";
 }
 export function useData<T>(url: string) {
@@ -98,7 +105,11 @@ export function useCatalog() {
   const works: Work[] = [
     ...entries
       .filter((p) => isWork(p.kind))
-      .map((p) => ({ ...p, key: "entry-" + p.id })),
+      .map((p) => ({
+        ...p,
+        key: "entry-" + p.id,
+        youtubeId: p.kind === "site" ? undefined : youtubeIdFromUrl(p.url),
+      })),
     ...projects.map((p) => ({
       key: p.id,
       kind: p.category,

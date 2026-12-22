@@ -1,3 +1,4 @@
+import { youtubePlayerUrl } from "../services/portfolioVideo";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { usePageTitle } from "../services/usePageTitle";
@@ -7,26 +8,41 @@ function WorkDialog({ work, close }: { work: Work; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const t = useText();
   useEffect(() => {
-    ref.current?.showModal();
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = overflow;
+    };
   }, []);
   return (
-    <dialog ref={ref} aria-labelledby="project-title" onClose={close}>
+    <dialog
+      ref={ref}
+      aria-labelledby="project-title"
+      className={work.youtubeId ? "video-preview" : undefined}
+      onClose={close}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) ref.current?.close();
+      }}
+    >
       <div className="dialogIn">
         <div className="row">
           <h2 id="project-title">{work.title}</h2>
           <button
             aria-label={t("Fechar", "Close")}
             className="x"
-            onClick={close}
+            onClick={() => ref.current?.close()}
           >
             ×
           </button>
         </div>
         {work.youtubeId ? (
           <iframe
-            className="wide"
-            style={{ aspectRatio: "16/9", border: 0 }}
-            src={"https://www.youtube-nocookie.com/embed/" + work.youtubeId}
+            className="portfolio-player"
+            src={youtubePlayerUrl(work.youtubeId, window.location.origin)}
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
             title={work.title}
             allowFullScreen
           />
@@ -35,8 +51,21 @@ function WorkDialog({ work, close }: { work: Work; close: () => void }) {
         )}
         <p>{work.description}</p>
         <div className="flex">
-          <a className="btn" href={work.url} rel="noreferrer" target="_blank">
-            {t("Ver projeto", "View work")} ↗
+          <a
+            className="btn"
+            href={
+              work.youtubeId
+                ? "https://www.youtube.com/watch?v=" + work.youtubeId
+                : work.url
+            }
+            rel="noopener"
+            referrerPolicy="strict-origin-when-cross-origin"
+            target="_blank"
+          >
+            {work.youtubeId
+              ? t("Assistir no YouTube", "Watch on YouTube")
+              : t("Ver projeto", "View work")}{" "}
+            ↗
           </a>
           <Link className="btn primary" to="/agendar">
             {t("Agendar conversa", "Book a call")}

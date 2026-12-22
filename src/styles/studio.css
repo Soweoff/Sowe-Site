@@ -1490,3 +1490,40 @@
     justify-content: center;
   }
 }
+
+/* Mantém o vídeo e a alternativa no YouTube dentro da área visível. */
+.studio dialog.video-preview {
+  width: min(93vw, 940px, max(530px, 113dvh));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.studio dialog.video-preview .dialogIn {
+  grid-template-columns: minmax(0, 1fr);
+}
+.studio dialog.video-preview h2 {
+  font-size: clamp(1.35rem, 3vw, 2.1rem);
+}
+.studio .portfolio-player {
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 204px;
+  aspect-ratio: 16 / 9;
+  display: block;
+  background: #000;
+  border: 0;
+  border-radius: 10px;
+}
+@media (max-width: 580px) {
+  .studio dialog.video-preview .dialogIn {
+    padding: 13px;
+    gap: 14px;
+  }
+  .studio dialog.video-preview .btn {
+    padding: 9px 12px;
+    font-size: 0.86rem;
+  }
+  .studio dialog.video-preview .flex {
+    gap: 8px;
+  }
+}
